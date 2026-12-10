@@ -9,6 +9,7 @@
 //   crash the app, it just gets ignored.
 
 export type TabId = 'cgpa' | 'tuition' | 'target'
+export type TuitionMode = 'ucam' | 'credits'
 
 export interface ShareState {
   /** Format version — bump when the shape changes so old links fail closed. */
@@ -22,6 +23,12 @@ export interface ShareState {
   co?: string[]
   /** retakes, packed as "<credits>:<newGrade>:<oldGrade>" */
   rt?: string[]
+  /** tuitionMode */
+  tm?: TuitionMode
+  /** regularCredits (when tuitionMode === 'credits') */
+  rc?: number
+  /** perCreditCost (when tuitionMode === 'credits') */
+  pc?: number
   /** tuitionTotal */
   tt?: number
   /** trimesterFee */
@@ -109,8 +116,11 @@ export const decodeShareState = (encoded: string | null): Partial<ShareState> | 
 
     const out: Partial<ShareState> = {}
     out.tab = TABS.includes(parsed.tab as TabId) ? (parsed.tab as TabId) : 'cgpa'
+    if (parsed.tm === 'ucam' || parsed.tm === 'credits') {
+      out.tm = parsed.tm
+    }
 
-    const numberKeys = ['cc', 'cg', 'tt', 'tf', 'wp', 'sp', 'fc', 'fp', 'tg', 'tc'] as const
+    const numberKeys = ['cc', 'cg', 'rc', 'pc', 'tt', 'tf', 'wp', 'sp', 'fc', 'fp', 'tg', 'tc'] as const
     numberKeys.forEach((key) => {
       const n = asFiniteNumber(parsed[key])
       if (n !== undefined) (out as Record<string, unknown>)[key] = n
@@ -130,7 +140,7 @@ export const decodeShareState = (encoded: string | null): Partial<ShareState> | 
 /** True when the incoming shared state actually carries something worth loading. */
 export const hasSharedContent = (state: Partial<ShareState> | null): boolean => {
   if (!state) return false
-  const numberKeys = ['cc', 'cg', 'tt', 'wp', 'sp', 'tg', 'tc'] as const
+  const numberKeys = ['cc', 'cg', 'rc', 'tt', 'wp', 'sp', 'tg', 'tc'] as const
   const hasNumber = numberKeys.some((key) => (state as Record<string, unknown>)[key] !== undefined)
   const hasRows = Boolean(state.co?.length || state.rt?.length)
   return hasNumber || hasRows

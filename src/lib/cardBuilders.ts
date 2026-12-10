@@ -52,6 +52,9 @@ export const buildCgpaCard = (input: CgpaCardInput): ExportCard => ({
 
 export interface TuitionCardInput {
   dark: boolean
+  tuitionMode?: 'ucam' | 'credits'
+  regularCredits?: number
+  perCreditCost?: number
   tuitionTotal?: number
   trimesterFee: number
   waiverPct?: number
@@ -71,16 +74,26 @@ const installmentLine = (label: string, amount: number, date: string) => ({
 })
 
 export const buildTuitionCard = (input: TuitionCardInput): ExportCard => {
+  const isCreditMode = input.tuitionMode === 'credits'
   const metrics = [
-    { label: 'Total on UCAM', value: input.tuitionTotal ? taka(input.tuitionTotal) : '—' },
+    isCreditMode
+      ? {
+          label: `Regular Tuition (${input.regularCredits ?? 0} cr × ${taka(input.perCreditCost ?? 0)})`,
+          value: input.tuitionTotal ? taka(Math.max(0, input.tuitionTotal - input.trimesterFee)) : '—',
+        }
+      : { label: 'Total on UCAM', value: input.tuitionTotal ? taka(input.tuitionTotal) : '—' },
     { label: 'Trimester Fee', value: taka(input.trimesterFee) },
     { label: 'Waiver', value: percent(input.waiverPct) },
     { label: 'Scholarship', value: percent(input.scholarshipPct) },
-    {
-      label: `FYDP (${input.fydpCredits} cr × ${taka(input.fydpPerCreditCost)})`,
-      value: taka(input.fydpAmount),
-      color: ACCENT.orange,
-    },
+    ...(input.fydpCredits > 0
+      ? [
+          {
+            label: `FYDP (${input.fydpCredits} cr × ${taka(input.fydpPerCreditCost)})`,
+            value: taka(input.fydpAmount),
+            color: ACCENT.orange,
+          },
+        ]
+      : []),
     { label: 'Regular (after discounts)', value: taka(input.regularAmount) },
   ]
 
@@ -114,6 +127,7 @@ export interface TargetCardInput {
   targetCgpa?: number
   targetCredits?: number
   requiredGpa: number | null
+  maxAchievableCgpa?: number
 }
 
 export const buildTargetCard = (input: TargetCardInput): ExportCard => {
@@ -136,6 +150,9 @@ export const buildTargetCard = (input: TargetCardInput): ExportCard => {
       { label: 'Credits Completed', value: String(input.completedCredit ?? 0) },
       { label: 'Target CGPA', value: input.targetCgpa?.toFixed(2) ?? '—' },
       { label: 'Credits This Trimester', value: String(input.targetCredits ?? 0) },
+      ...(impossible && input.maxAchievableCgpa !== undefined
+        ? [{ label: 'Max Achievable This Trimester (4.00)', value: input.maxAchievableCgpa.toFixed(2), color: ACCENT.orange }]
+        : []),
     ],
     footnotes:
       input.requiredGpa === null
