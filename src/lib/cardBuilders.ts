@@ -113,7 +113,7 @@ export const buildTuitionCard = (input: TuitionCardInput): ExportCard => {
     highlight: { label: 'Total Payable', value: taka(input.totalPayable), color: ACCENT.green },
     metrics,
     footnotes: [
-      'Waiver and scholarship applied sequentially to (Total − Trimester Fee), then the trimester fee is added back.',
+      'Waiver and scholarship apply sequentially to regular tuition only (excluding trimester fee and FYDP).',
       'FYDP credits are charged at full per-credit cost with no waiver or scholarship.',
       'Third installment absorbs rounding so the three payments sum exactly to the total.',
     ],

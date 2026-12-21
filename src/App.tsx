@@ -504,20 +504,26 @@ function App() {
 
   const fydpTuition = showFydp ? fydpCredits * fydpPerCreditCost : 0;
 
+  // In "ucam" mode, the UCAM total already includes both the trimester fee AND
+  // any FYDP credits. Subtract both before applying waiver/scholarship so FYDP
+  // is neither discounted nor double-counted.
+  // In "credits" mode, regularCredits × perCreditCost is already regular-only.
   const discountedTuition = useMemo(() => {
     const main = effectiveTuitionTotal;
     const term = trimesterFee ?? 0;
+    const fydpIncludedInMain = tuitionMode === 'ucam' ? fydpTuition : 0;
     if (main <= 0) {
       return {
         amount: 0,
         steps: [] as { after: number; pct: number }[],
         baseNet: 0,
         amountNet: 0,
+        savings: 0,
         main,
         term,
       };
     }
-    const baseNet = +Math.max(0, main - term).toFixed(2);
+    const baseNet = +Math.max(0, main - term - fydpIncludedInMain).toFixed(2);
     const selected = [waiverPct, scholarshipPct].filter(
       (v): v is number => typeof v === 'number' && v > 0,
     );
@@ -529,8 +535,9 @@ function App() {
       steps.push({ after: amountNet, pct });
     }
     const finalTotal = +(amountNet + term).toFixed(2);
-    return { amount: finalTotal, steps, baseNet, amountNet, main, term };
-  }, [effectiveTuitionTotal, trimesterFee, waiverPct, scholarshipPct]);
+    const savings = +Math.max(0, baseNet - amountNet).toFixed(2);
+    return { amount: finalTotal, steps, baseNet, amountNet, savings, main, term };
+  }, [effectiveTuitionTotal, trimesterFee, waiverPct, scholarshipPct, tuitionMode, fydpTuition]);
 
   const totalTuitionPayable = discountedTuition.amount + fydpTuition;
 
@@ -1413,7 +1420,7 @@ function App() {
                     Total Fee for this Trimester
                   </label>
                   <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
-                    Enter the total amount shown on UCAM (includes trimester fee).
+                    Enter the total amount shown on UCAM (already includes trimester fee &amp; FYDP).
                   </p>
                   <input
                     type="number"
@@ -1542,7 +1549,9 @@ function App() {
                     </span>
                     {showFydp && fydpCredits > 0 ? (
                       <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 tabular-nums">
-                        +৳{formatAmount(fydpTuition)}
+                        {tuitionMode === 'ucam'
+                          ? `৳${formatAmount(fydpTuition)} (no discount)`
+                          : `+৳${formatAmount(fydpTuition)}`}
                       </span>
                     ) : (
                       <span className="text-xs text-amber-700/80 dark:text-amber-400/80">
@@ -1665,7 +1674,7 @@ function App() {
                         <div className="flex justify-between text-orange-600 dark:text-orange-400">
                           <span>You save</span>
                           <span className="font-semibold">
-                            ৳{formatAmount(+(discountedTuition.main - discountedTuition.amount).toFixed(2))}
+                            ৳{formatAmount(discountedTuition.savings)}
                           </span>
                         </div>
                       </>
