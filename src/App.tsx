@@ -167,6 +167,25 @@ function App() {
     () => (restoreNumber(sharedState?.fc, 'fydpCredits') ?? 0) > 0,
   );
 
+  // Retake / Repeat courses in Tuition (50% UIU retake waiver on 1st retake; regular waivers don't apply)
+  const [retakeTuitionCredits, setRetakeTuitionCredits] = useState<number>(
+    () => restoreNumber(sharedState?.rkc, 'retakeTuitionCredits') ?? 0,
+  );
+  const [retakePerCreditCost, setRetakePerCreditCost] = useState<number>(
+    () => restoreNumber(sharedState?.rkp, 'retakePerCreditCost') ?? 5525,
+  );
+  const [retakeWaiverPct, setRetakeWaiverPct] = useState<number>(
+    () => restoreNumber(sharedState?.rkw, 'retakeWaiverPct') ?? 50,
+  );
+  const [showRetakeTuition, setShowRetakeTuition] = useState<boolean>(
+    () => (restoreNumber(sharedState?.rkc, 'retakeTuitionCredits') ?? 0) > 0,
+  );
+
+  // Optional 1st / partial payment already made (splits remaining balance 50/50 across 2nd & 3rd installments)
+  const [alreadyPaid, setAlreadyPaid] = useState<number | undefined>(() =>
+    restoreNumber(sharedState?.ap, 'alreadyPaid'),
+  );
+
   // Target CGPA states
   const [targetCGPA, setTargetCGPA] = useState<number | undefined>(() =>
     restoreNumber(sharedState?.tg, 'targetCGPA'),
@@ -237,6 +256,23 @@ function App() {
   useEffect(() => {
     localStorage.setItem('fydpPerCreditCost', String(fydpPerCreditCost));
   }, [fydpPerCreditCost]);
+
+  useEffect(() => {
+    localStorage.setItem('retakeTuitionCredits', String(retakeTuitionCredits));
+  }, [retakeTuitionCredits]);
+
+  useEffect(() => {
+    localStorage.setItem('retakePerCreditCost', String(retakePerCreditCost));
+  }, [retakePerCreditCost]);
+
+  useEffect(() => {
+    localStorage.setItem('retakeWaiverPct', String(retakeWaiverPct));
+  }, [retakeWaiverPct]);
+
+  useEffect(() => {
+    if (alreadyPaid !== undefined) localStorage.setItem('alreadyPaid', String(alreadyPaid));
+    else localStorage.removeItem('alreadyPaid');
+  }, [alreadyPaid]);
 
   useEffect(() => {
     if (targetCGPA !== undefined) localStorage.setItem('targetCGPA', String(targetCGPA));
@@ -377,7 +413,14 @@ function App() {
     setShowResults(false);
   };
 
-  // CGPA calculations
+  const clampCgpaInput = (raw: string): number | undefined => {
+    if (raw === '') return undefined;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return undefined;
+    return Math.min(4.0, Math.max(0, n));
+  };
+
+  // CGPA calculations (verified against UIU grading & retake rules)
   const trimesterGPA = useMemo(() => {
     if (courses.length === 0 && retakes.length === 0) return 0;
     let totalPoints = 0;
@@ -417,10 +460,23 @@ function App() {
         GRADE_POINTS[retake.newGrade] !== undefined &&
         GRADE_POINTS[retake.oldGrade] !== undefined
       ) {
-        adjustedPoints =
-          adjustedPoints -
-          Number(retake.credit) * GRADE_POINTS[retake.oldGrade] +
-          Number(retake.credit) * GRADE_POINTS[retake.newGrade];
+        const cr = Number(retake.credit);
+        const oldPt = GRADE_POINTS[retake.oldGrade];
+        const newPt = GRADE_POINTS[retake.newGrade];
+
+        if (retake.oldGrade === 'F') {
+          // On UIU UCAM, an F grade earned 0 completed credits so it is NOT in `completedCredit`.
+          // Passing the repeat adds both quality points AND the newly earned credits.
+          if (retake.newGrade !== 'F') {
+            adjustedPoints += cr * newPt;
+            totalCredits += cr;
+          }
+        } else {
+          // For passed courses, credits are already in `completedCredit`.
+          // UIU keeps the higher/best grade for CGPA.
+          const bestPt = Math.max(oldPt, newPt);
+          adjustedPoints = adjustedPoints - cr * oldPt + cr * bestPt;
+        }
       }
     });
     return totalCredits > 0 ? Math.min(4.0, Math.max(0, adjustedPoints / totalCredits)) : 0;
@@ -436,7 +492,32 @@ function App() {
     [retakes],
   );
 
-  const totalCreditsCompleted = (completedCredit ?? 0) + currentTrimesterCredits;
+  // Only passing grades (D or higher) earn completed credits on UIU:
+  // - New courses with a selected non-F grade
+  // - Repeated F courses that now have a non-F grade
+  const earnedTrimesterCredits = useMemo(() => {
+    const earnedNew = courses.reduce((sum, c) => {
+      if (c.credit && c.grade && c.grade !== 'F' && GRADE_POINTS[c.grade] !== undefined) {
+        return sum + Number(c.credit);
+      }
+      return sum;
+    }, 0);
+    const earnedFromFailedRepeats = retakes.reduce((sum, r) => {
+      if (
+        r.credit &&
+        r.oldGrade === 'F' &&
+        r.newGrade &&
+        r.newGrade !== 'F' &&
+        GRADE_POINTS[r.newGrade] !== undefined
+      ) {
+        return sum + Number(r.credit);
+      }
+      return sum;
+    }, 0);
+    return earnedNew + earnedFromFailedRepeats;
+  }, [courses, retakes]);
+
+  const totalCreditsCompleted = (completedCredit ?? 0) + earnedTrimesterCredits;
 
   const hasGradedEntries = useMemo(
     () =>
@@ -463,6 +544,11 @@ function App() {
     setFydpCredits(0);
     setFydpPerCreditCost(5525);
     setShowFydp(false);
+    setRetakeTuitionCredits(0);
+    setRetakePerCreditCost(5525);
+    setRetakeWaiverPct(50);
+    setShowRetakeTuition(false);
+    setAlreadyPaid(undefined);
     setTargetCGPA(undefined);
     setTargetCredits(undefined);
     setSharedLoaded(false);
@@ -503,15 +589,18 @@ function App() {
       : tuitionTotal ?? 0;
 
   const fydpTuition = showFydp ? fydpCredits * fydpPerCreditCost : 0;
+  const retakeGrossTuition = showRetakeTuition ? retakeTuitionCredits * retakePerCreditCost : 0;
+  const retakePayableTuition = +(retakeGrossTuition * (1 - retakeWaiverPct / 100)).toFixed(2);
+  const retakeSavings = +Math.max(0, retakeGrossTuition - retakePayableTuition).toFixed(2);
 
-  // In "ucam" mode, the UCAM total already includes both the trimester fee AND
-  // any FYDP credits. Subtract both before applying waiver/scholarship so FYDP
-  // is neither discounted nor double-counted.
+  // In "ucam" mode, the UCAM total already includes trimester fee, FYDP, and gross retake fees.
+  // Subtract all non-regular-discountable parts before applying waiver/scholarship so neither
+  // FYDP nor retakes are double-counted or given regular waivers.
   // In "credits" mode, regularCredits × perCreditCost is already regular-only.
   const discountedTuition = useMemo(() => {
     const main = effectiveTuitionTotal;
     const term = trimesterFee ?? 0;
-    const fydpIncludedInMain = tuitionMode === 'ucam' ? fydpTuition : 0;
+    const excludedFromMain = tuitionMode === 'ucam' ? fydpTuition + retakeGrossTuition : 0;
     if (main <= 0) {
       return {
         amount: 0,
@@ -523,7 +612,7 @@ function App() {
         term,
       };
     }
-    const baseNet = +Math.max(0, main - term - fydpIncludedInMain).toFixed(2);
+    const baseNet = +Math.max(0, main - term - excludedFromMain).toFixed(2);
     const selected = [waiverPct, scholarshipPct].filter(
       (v): v is number => typeof v === 'number' && v > 0,
     );
@@ -537,18 +626,38 @@ function App() {
     const finalTotal = +(amountNet + term).toFixed(2);
     const savings = +Math.max(0, baseNet - amountNet).toFixed(2);
     return { amount: finalTotal, steps, baseNet, amountNet, savings, main, term };
-  }, [effectiveTuitionTotal, trimesterFee, waiverPct, scholarshipPct, tuitionMode, fydpTuition]);
+  }, [
+    effectiveTuitionTotal,
+    trimesterFee,
+    waiverPct,
+    scholarshipPct,
+    tuitionMode,
+    fydpTuition,
+    retakeGrossTuition,
+  ]);
 
-  const totalTuitionPayable = discountedTuition.amount + fydpTuition;
+  const totalTuitionPayable = +(
+    discountedTuition.amount +
+    fydpTuition +
+    retakePayableTuition
+  ).toFixed(2);
+  const totalSavings = +(discountedTuition.savings + retakeSavings).toFixed(2);
 
   const tuitionBreakdown = useMemo(() => {
     if (totalTuitionPayable <= 0) return null;
     const total = totalTuitionPayable;
+    if (alreadyPaid && alreadyPaid > 0) {
+      const paid = +Math.min(total, alreadyPaid).toFixed(2);
+      const remaining = +Math.max(0, total - paid).toFixed(2);
+      const second = +(remaining / 2).toFixed(2);
+      const third = +(remaining - second).toFixed(2);
+      return { first: paid, second, third, total, isPaidFirst: true, remaining };
+    }
     const first = +(total * 0.4).toFixed(2);
     const second = +(total * 0.3).toFixed(2);
     const third = +(total - first - second).toFixed(2);
-    return { first, second, third, total: +total.toFixed(2) };
-  }, [totalTuitionPayable]);
+    return { first, second, third, total, isPaidFirst: false, remaining: total };
+  }, [totalTuitionPayable, alreadyPaid]);
 
   // Share & Export
   useEffect(() => {
@@ -573,6 +682,10 @@ function App() {
     sp: scholarshipPct,
     fc: showFydp ? fydpCredits : 0,
     fp: fydpPerCreditCost,
+    rkc: showRetakeTuition ? retakeTuitionCredits : 0,
+    rkp: retakePerCreditCost,
+    rkw: retakeWaiverPct,
+    ap: alreadyPaid,
     tg: targetCGPA,
     tc: targetCredits,
   });
@@ -606,6 +719,10 @@ function App() {
       fydpCredits: showFydp ? fydpCredits : 0,
       fydpPerCreditCost,
       fydpAmount: fydpTuition,
+      retakeCredits: showRetakeTuition ? retakeTuitionCredits : 0,
+      retakeWaiverPct,
+      retakeAmount: retakePayableTuition,
+      alreadyPaid,
       regularAmount: discountedTuition.amount,
       totalPayable: tuitionBreakdown?.total ?? totalTuitionPayable,
       breakdown: tuitionBreakdown,
@@ -852,9 +969,7 @@ function App() {
                   step="0.01"
                   max="4.00"
                   value={currentCGPA ?? ''}
-                  onChange={(e) =>
-                    setCurrentCGPA(e.target.value ? Number(e.target.value) : undefined)
-                  }
+                  onChange={(e) => setCurrentCGPA(clampCgpaInput(e.target.value))}
                   placeholder="e.g., 3.50"
                   className={inputOrange}
                 />
@@ -1131,6 +1246,14 @@ function App() {
                       >
                         <Trash2 size={18} />
                       </button>
+                      {retake.oldGrade &&
+                        retake.newGrade &&
+                        retake.oldGrade !== 'F' &&
+                        GRADE_POINTS[retake.newGrade] < GRADE_POINTS[retake.oldGrade] && (
+                          <p className="sm:hidden text-xs text-blue-700 dark:text-blue-300">
+                            UIU keeps your higher grade ({retake.oldGrade}) for CGPA.
+                          </p>
+                        )}
                     </div>
                   ))}
                 </div>
@@ -1165,9 +1288,7 @@ function App() {
                   step="0.01"
                   max="4.00"
                   value={currentCGPA ?? ''}
-                  onChange={(e) =>
-                    setCurrentCGPA(e.target.value ? Number(e.target.value) : undefined)
-                  }
+                  onChange={(e) => setCurrentCGPA(clampCgpaInput(e.target.value))}
                   placeholder="e.g., 3.50"
                   className={inputPurple}
                 />
@@ -1197,9 +1318,7 @@ function App() {
                   step="0.01"
                   max="4.00"
                   value={targetCGPA ?? ''}
-                  onChange={(e) =>
-                    setTargetCGPA(e.target.value ? Number(e.target.value) : undefined)
-                  }
+                  onChange={(e) => setTargetCGPA(clampCgpaInput(e.target.value))}
                   placeholder="e.g., 3.60"
                   className={inputPurple}
                 />
@@ -1609,6 +1728,104 @@ function App() {
                 )}
               </div>
 
+              {/* Collapsible Retake / Repeat Tuition Section */}
+              <div className="col-span-1 sm:col-span-2 rounded-2xl border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showRetakeTuition;
+                    setShowRetakeTuition(next);
+                    if (next && retakeTuitionCredits === 0) setRetakeTuitionCredits(3);
+                    if (!next) setRetakeTuitionCredits(0);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left hover:bg-blue-100/50 dark:hover:bg-blue-900/20 transition-colors"
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-sm text-blue-900 dark:text-blue-200">
+                      Retake / Repeat Courses
+                    </span>
+                    {showRetakeTuition && retakeTuitionCredits > 0 ? (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-200/80 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 tabular-nums">
+                        ৳{formatAmount(retakePayableTuition)} ({retakeWaiverPct}% off)
+                      </span>
+                    ) : (
+                      <span className="text-xs text-blue-700/80 dark:text-blue-400/80">
+                        Optional · 50% UIU retake waiver
+                      </span>
+                    )}
+                  </div>
+                  {showRetakeTuition ? (
+                    <ChevronUp size={18} className="text-blue-700 dark:text-blue-300" />
+                  ) : (
+                    <ChevronDown size={18} className="text-blue-700 dark:text-blue-300" />
+                  )}
+                </button>
+
+                {showRetakeTuition && (
+                  <div className="px-4 pb-4 pt-1 space-y-3 border-t border-blue-200/60 dark:border-blue-900/40">
+                    <p className="text-xs text-blue-800 dark:text-blue-300">
+                      Regular waivers/scholarships don&apos;t apply to retakes. UIU provides a 50%
+                      waiver on your first retake of a course.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block mb-1 text-xs font-medium text-blue-900 dark:text-blue-200">
+                          Retake Credits
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={retakeTuitionCredits}
+                          onChange={(e) =>
+                            setRetakeTuitionCredits(e.target.value ? Number(e.target.value) : 0)
+                          }
+                          placeholder="e.g., 3"
+                          className={inputBlue}
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-xs font-medium text-blue-900 dark:text-blue-200">
+                          Cost per Credit (৳)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={retakePerCreditCost}
+                          onChange={(e) =>
+                            setRetakePerCreditCost(e.target.value ? Number(e.target.value) : 5525)
+                          }
+                          placeholder="5525"
+                          className={inputBlue}
+                        />
+                      </div>
+                      <div>
+                        <label className="block mb-1 text-xs font-medium text-blue-900 dark:text-blue-200">
+                          Retake Waiver
+                        </label>
+                        <div className="flex gap-1.5 pt-0.5">
+                          {[50, 0].map((pct) => (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => setRetakeWaiverPct(pct)}
+                              className={`flex-1 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                                retakeWaiverPct === pct
+                                  ? 'bg-blue-600 text-white shadow-sm'
+                                  : 'bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300'
+                              }`}
+                            >
+                              {pct === 50 ? '50% (1st)' : '0% (2nd+)'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Waiver selection */}
               <div className="col-span-1">
                 <label className="block mb-2 text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -1655,29 +1872,54 @@ function App() {
                 </div>
               </div>
 
+              {/* Optional 1st / Partial Payment Already Made */}
+              <div className="col-span-1 sm:col-span-2">
+                <label className="block mb-1 text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Already Paid (1st Installment / Partial Payment, ৳){' '}
+                  <span className="font-normal text-gray-400">· Optional</span>
+                </label>
+                <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+                  If you already paid your 1st payment, enter it here to split the remaining balance
+                  50/50 across the 2nd &amp; 3rd installments (just like UCAM).
+                </p>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={alreadyPaid ?? ''}
+                  onChange={(e) =>
+                    setAlreadyPaid(e.target.value ? Number(e.target.value) : undefined)
+                  }
+                  placeholder="Leave blank for standard 40 / 30 / 30 split"
+                  className={inputGreen}
+                />
+              </div>
+
               {/* Discount summary */}
-              {effectiveTuitionTotal > 0 && (
+              {(effectiveTuitionTotal > 0 || retakePayableTuition > 0 || fydpTuition > 0) && (
                 <div className="col-span-1 sm:col-span-2 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200/80 dark:border-gray-800 p-4">
                   <div className="text-sm text-gray-700 dark:text-gray-300 space-y-1.5 tabular-nums">
-                    <div className="flex justify-between">
-                      <span>{tuitionMode === 'credits' ? 'Estimated Gross Total' : 'Entered Total'}</span>
-                      <span className="font-semibold">৳{formatAmount(effectiveTuitionTotal)}</span>
-                    </div>
+                    {effectiveTuitionTotal > 0 && (
+                      <div className="flex justify-between">
+                        <span>{tuitionMode === 'credits' ? 'Estimated Regular Gross' : 'Entered UCAM Total'}</span>
+                        <span className="font-semibold">৳{formatAmount(effectiveTuitionTotal)}</span>
+                      </div>
+                    )}
                     {(waiverPct || scholarshipPct) && discountedTuition.steps.length > 0 && (
                       <>
                         {discountedTuition.steps.map((s, idx) => (
                           <div key={idx} className="flex justify-between text-gray-500 dark:text-gray-400 text-xs sm:text-sm">
-                            <span>Tuition after {s.pct}% discount</span>
+                            <span>Regular tuition after {s.pct}% discount</span>
                             <span className="font-medium">৳{formatAmount(s.after)}</span>
                           </div>
                         ))}
-                        <div className="flex justify-between text-orange-600 dark:text-orange-400">
-                          <span>You save</span>
-                          <span className="font-semibold">
-                            ৳{formatAmount(discountedTuition.savings)}
-                          </span>
-                        </div>
                       </>
+                    )}
+                    {totalSavings > 0 && (
+                      <div className="flex justify-between text-orange-600 dark:text-orange-400">
+                        <span>Total savings</span>
+                        <span className="font-semibold">৳{formatAmount(totalSavings)}</span>
+                      </div>
                     )}
                     <div className="flex justify-between pt-1.5 border-t border-gray-200 dark:border-gray-700">
                       <span className="font-medium">Regular Payable (incl. trimester fee)</span>
@@ -1693,20 +1935,38 @@ function App() {
               {tuitionBreakdown && (
                 <>
                   {(
-                    [
-                      ['1st Installment (40%)', tuitionBreakdown.first, installmentDates.first],
-                      ['2nd Installment (30%)', tuitionBreakdown.second, installmentDates.second],
-                      ['3rd Installment (30%)', tuitionBreakdown.third, installmentDates.third],
-                    ] as const
-                  ).map(([label, amount, dateText]) => (
+                    tuitionBreakdown.isPaidFirst
+                      ? ([
+                          ['1st Payment (Paid)', tuitionBreakdown.first, '', true],
+                          ['2nd Installment (50% rem.)', tuitionBreakdown.second, installmentDates.second, false],
+                          ['3rd Installment (50% rem.)', tuitionBreakdown.third, installmentDates.third, false],
+                        ] as const)
+                      : ([
+                          ['1st Installment (40%)', tuitionBreakdown.first, installmentDates.first, false],
+                          ['2nd Installment (30%)', tuitionBreakdown.second, installmentDates.second, false],
+                          ['3rd Installment (30%)', tuitionBreakdown.third, installmentDates.third, false],
+                        ] as const)
+                  ).map(([label, amount, dateText, isPaid]) => (
                     <div
                       key={label}
-                      className="rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200/80 dark:border-gray-800 p-4"
+                      className={`rounded-2xl border p-4 ${
+                        isPaid
+                          ? 'bg-green-50/50 dark:bg-green-950/20 border-green-200/80 dark:border-green-900/60'
+                          : 'bg-gray-50 dark:bg-gray-800/60 border-gray-200/80 dark:border-gray-800'
+                      }`}
                     >
                       <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">{label}</p>
                       <p className="mt-1 text-2xl font-bold text-green-600 dark:text-green-400 tabular-nums">
                         ৳{formatAmount(amount)}
                       </p>
+                      {isPaid && (
+                        <p className="mt-2">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200 text-xs font-semibold">
+                            <CheckCircle2 size={12} />
+                            Paid · Remaining: ৳{formatAmount(tuitionBreakdown.remaining)}
+                          </span>
+                        </p>
+                      )}
                       {dateText && (
                         <p className="mt-2">
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200 border border-yellow-200/80 dark:border-yellow-700/50 text-xs">
@@ -1728,10 +1988,11 @@ function App() {
                     <p className="mt-1 text-2xl font-bold text-green-700 dark:text-green-400 tabular-nums">
                       ৳{formatAmount(tuitionBreakdown.total)}
                     </p>
-                    {fydpTuition > 0 && (
+                    {(fydpTuition > 0 || retakePayableTuition > 0) && (
                       <p className="text-xs text-gray-600 dark:text-gray-400 mt-1.5 tabular-nums">
-                        Regular: ৳{formatAmount(discountedTuition.amount)} + FYDP: ৳
-                        {formatAmount(fydpTuition)}
+                        Regular: ৳{formatAmount(discountedTuition.amount)}
+                        {fydpTuition > 0 ? ` + FYDP: ৳${formatAmount(fydpTuition)}` : ''}
+                        {retakePayableTuition > 0 ? ` + Retake: ৳${formatAmount(retakePayableTuition)}` : ''}
                       </p>
                     )}
                   </div>

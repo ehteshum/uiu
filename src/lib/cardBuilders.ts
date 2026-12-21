@@ -62,9 +62,13 @@ export interface TuitionCardInput {
   fydpCredits: number
   fydpPerCreditCost: number
   fydpAmount: number
+  retakeCredits?: number
+  retakeWaiverPct?: number
+  retakeAmount?: number
+  alreadyPaid?: number
   regularAmount: number
   totalPayable: number
-  breakdown: { first: number; second: number; third: number } | null
+  breakdown: { first: number; second: number; third: number; isPaidFirst?: boolean } | null
   installmentDates: { first: string; second: string; third: string }
 }
 
@@ -94,15 +98,32 @@ export const buildTuitionCard = (input: TuitionCardInput): ExportCard => {
           },
         ]
       : []),
+    ...(input.retakeCredits && input.retakeCredits > 0 && input.retakeAmount !== undefined
+      ? [
+          {
+            label: `Retake (${input.retakeCredits} cr · ${input.retakeWaiverPct ?? 50}% waiver)`,
+            value: taka(input.retakeAmount),
+            color: ACCENT.orange,
+          },
+        ]
+      : []),
     { label: 'Regular (after discounts)', value: taka(input.regularAmount) },
   ]
 
   if (input.breakdown) {
-    metrics.push(
-      installmentLine('1st Installment (40%)', input.breakdown.first, input.installmentDates.first),
-      installmentLine('2nd Installment (30%)', input.breakdown.second, input.installmentDates.second),
-      installmentLine('3rd Installment (30%)', input.breakdown.third, input.installmentDates.third),
-    )
+    if (input.breakdown.isPaidFirst) {
+      metrics.push(
+        { label: '1st Payment (Paid)', value: taka(input.breakdown.first), color: ACCENT.green },
+        installmentLine('2nd Installment (50% rem.)', input.breakdown.second, input.installmentDates.second),
+        installmentLine('3rd Installment (50% rem.)', input.breakdown.third, input.installmentDates.third),
+      )
+    } else {
+      metrics.push(
+        installmentLine('1st Installment (40%)', input.breakdown.first, input.installmentDates.first),
+        installmentLine('2nd Installment (30%)', input.breakdown.second, input.installmentDates.second),
+        installmentLine('3rd Installment (30%)', input.breakdown.third, input.installmentDates.third),
+      )
+    }
   }
 
   return {

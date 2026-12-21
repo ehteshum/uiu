@@ -41,6 +41,14 @@ export interface ShareState {
   fc?: number
   /** fydpPerCreditCost */
   fp?: number
+  /** retakeTuitionCredits */
+  rkc?: number
+  /** retakePerCreditCost */
+  rkp?: number
+  /** retakeWaiverPct (50 for 1st retake, 0 for 2nd+) */
+  rkw?: number
+  /** alreadyPaid (optional 1st/partial payment amount) */
+  ap?: number
   /** targetCGPA */
   tg?: number
   /** targetCredits */
@@ -120,7 +128,7 @@ export const decodeShareState = (encoded: string | null): Partial<ShareState> | 
       out.tm = parsed.tm
     }
 
-    const numberKeys = ['cc', 'cg', 'rc', 'pc', 'tt', 'tf', 'wp', 'sp', 'fc', 'fp', 'tg', 'tc'] as const
+    const numberKeys = ['cc', 'cg', 'rc', 'pc', 'tt', 'tf', 'wp', 'sp', 'fc', 'fp', 'rkc', 'rkp', 'rkw', 'ap', 'tg', 'tc'] as const
     numberKeys.forEach((key) => {
       const n = asFiniteNumber(parsed[key])
       if (n !== undefined) (out as Record<string, unknown>)[key] = n
