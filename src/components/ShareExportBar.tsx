@@ -189,7 +189,7 @@ export default function ShareExportBar({
         <div
           role="menu"
           aria-label="Share and export options"
-          className={`absolute right-0 z-50 w-full min-w-[13rem] overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-overlay ${
+          className={`absolute right-0 z-50 w-full min-w-[13rem] overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-overlay ${
             openUp ? 'bottom-full mb-2' : 'top-full mt-2'
           }`}
         >
@@ -220,7 +220,7 @@ export default function ShareExportBar({
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 bottom-6 z-[60] -translate-x-1/2 rounded-lg bg-ink text-canvas px-4 py-2.5 text-sm font-medium shadow-overlay whitespace-nowrap max-w-[92vw] overflow-hidden text-ellipsis"
+          className="fixed left-1/2 bottom-24 lg:bottom-6 z-[60] -translate-x-1/2 rounded-xl bg-ink text-canvas px-4 py-2.5 text-sm font-medium shadow-overlay whitespace-nowrap max-w-[92vw] overflow-hidden text-ellipsis"
         >
           {toast}
         </div>

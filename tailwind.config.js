@@ -19,9 +19,13 @@ export default {
           hover: token('accent-hover'),
           ink: token('accent-ink'),
         },
-        success: token('success'),
+        success: { DEFAULT: token('success'), solid: token('success-solid') },
         warning: token('warning'),
         danger: { DEFAULT: token('danger'), solid: token('danger-solid') },
+      },
+      fontFamily: {
+        // Figtree has no taka sign; the subset in src/assets/fonts supplies it.
+        sans: ['"Figtree Variable"', '"Taka Sign"', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
         overlay: '0 16px 40px -12px rgb(0 0 0 / 0.35)',

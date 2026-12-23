@@ -5,37 +5,48 @@
 /*
  * Design system
  * - Colour: one brand accent (orange). Green/amber/red only ever carry meaning.
- * - Radius: cards & dialogs 12px (rounded-xl), controls 8px (rounded-lg).
+ * - Type: Figtree, with a one-glyph subset of Anek Bangla for the taka sign.
+ * - Radius: cards & dialogs 16px (rounded-2xl), controls 12px (rounded-xl).
+ * - Results: the one filled panel on each page. Everything else stays quiet.
  * - Depth: borders separate content; shadow is reserved for overlays.
  */
+@font-face {
+  font-family: 'Taka Sign';
+  src: url('./assets/fonts/taka.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+09F3;
+}
+
 @layer base {
   :root {
     color-scheme: light;
-    --canvas: 247 247 248;
+    --canvas: 244 244 243;
     --surface: 255 255 255;
-    --subtle: 241 242 244;
-    --line: 228 230 234;
-    --line-strong: 201 205 212;
-    --ink: 17 24 39;
-    --muted: 86 95 109;
+    --subtle: 240 240 239;
+    --line: 226 226 225;
+    --line-strong: 196 196 198;
+    --ink: 24 24 27;
+    --muted: 88 88 96;
     --accent: 208 68 8;
     --accent-hover: 180 56 4;
     --accent-ink: 194 65 12;
     --success: 21 115 55;
+    --success-solid: 21 115 55;
     --warning: 166 73 8;
     --danger: 185 28 28;
-    --danger-solid: 200 30 30;
+    --danger-solid: 190 28 28;
   }
 
   .dark {
     color-scheme: dark;
-    --canvas: 11 12 14;
-    --surface: 20 22 25;
-    --subtle: 29 32 36;
-    --line: 40 44 50;
-    --line-strong: 62 67 76;
-    --ink: 243 244 246;
-    --muted: 160 167 178;
+    --canvas: 14 14 15;
+    --surface: 25 25 27;
+    --subtle: 37 37 40;
+    --line: 45 45 49;
+    --line-strong: 78 78 85;
+    --ink: 246 246 247;
+    --muted: 170 170 179;
     --accent-ink: 251 146 60;
     --success: 74 222 128;
     --warning: 251 191 36;
@@ -69,20 +80,20 @@
 
 @layer components {
   .card {
-    @apply rounded-xl border border-line bg-surface;
+    @apply rounded-2xl border border-line bg-surface;
   }
 
   .label {
-    @apply text-sm font-medium text-ink;
+    @apply text-[0.9375rem] font-medium text-ink;
   }
 
   .hint {
-    @apply text-xs leading-5 text-muted;
+    @apply text-[0.8125rem] leading-5 text-muted;
   }
 
   /* 16px text on phones prevents iOS from zooming in on focus. */
   .field {
-    @apply block h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-base tabular-nums text-ink transition-colors placeholder:text-muted/70 hover:border-muted focus:border-accent-ink focus:outline-none focus:ring-1 focus:ring-accent-ink sm:h-10 sm:text-sm;
+    @apply block h-12 w-full min-w-0 rounded-xl border border-line-strong bg-surface px-3.5 text-base tabular-nums text-ink transition-colors placeholder:text-muted/70 hover:border-muted focus:border-accent-ink focus:outline-none focus:ring-1 focus:ring-accent-ink sm:h-11;
   }
 
   select.field {
@@ -95,7 +106,10 @@
   }
 
   .btn {
-    @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-transparent px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-10;
+    @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-transparent px-3 text-[0.9375rem] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-4;
+  }
+  .btn svg {
+    @apply flex-shrink-0;
   }
   .btn-primary {
     @apply bg-accent text-white hover:bg-accent-hover;
@@ -107,10 +121,10 @@
     @apply bg-danger-solid text-white hover:bg-danger-solid/90;
   }
   .btn-icon {
-    @apply inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink sm:h-10 sm:w-10;
+    @apply inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-muted transition-colors hover:bg-subtle hover:text-ink;
   }
   .btn-link {
-    @apply rounded text-xs font-medium text-accent-ink underline-offset-2 hover:underline;
+    @apply rounded text-[0.8125rem] font-semibold text-accent-ink underline-offset-2 hover:underline;
   }
 }
 

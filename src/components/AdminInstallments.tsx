@@ -124,7 +124,7 @@ export default function AdminInstallments() {
         <ArrowLeft size={14} />
         Back to calculator
       </a>
-      <h1 className="mt-4 text-xl font-semibold tracking-tight">Installment dates</h1>
+      <h1 className="mt-4 text-3xl font-bold tracking-tight">Installment dates</h1>
       <p className="mt-1 text-sm text-muted">
         {isAuthed
           ? 'Set the due date for each installment. The public site shows them automatically.'
