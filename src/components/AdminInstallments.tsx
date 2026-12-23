@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
 import supabase, { friendlySupabaseError, isSupabaseConfigured } from '../lib/supabase'
 
 const toDateInputValue = (value?: string | null) => {
@@ -112,104 +111,98 @@ export default function AdminInstallments() {
     }
   }
 
-  const status = (
-    <p role="status" className="min-h-5 text-sm text-muted">
-      {msg}
-    </p>
-  )
-
   return (
-    <main className="safe-px mx-auto min-h-screen max-w-md py-10 sm:py-16">
-      <a href="/" className="btn-link inline-flex items-center gap-1.5">
-        <ArrowLeft size={14} />
-        Back to calculator
-      </a>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Installment dates</h1>
-      <p className="mt-1 text-sm text-muted">
-        {isAuthed
-          ? 'Set the due date for each installment. The public site shows them automatically.'
-          : 'Sign in as an admin to update the dates shown on the public site.'}
-      </p>
+    <div className="min-h-screen bg-gray-100 dark:bg-black text-gray-900 dark:text-white px-4 py-8">
+      <div className="mx-auto max-w-2xl">
+        <div className="mb-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 shadow-sm">
+          <p className="text-xs uppercase tracking-[0.2em] text-orange-500 font-semibold">Admin Panel</p>
+          <h2 className="mt-2 text-2xl font-bold">Installment Dates</h2>
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+            Set only the date for each installment. The public site will show these dates automatically.
+          </p>
+          <p className="mt-3 text-xs text-gray-500">URL: <span className="font-semibold text-gray-700 dark:text-gray-200">/admin</span></p>
+        </div>
 
-      {!isAuthed ? (
-        <form
-          className="card mt-6 space-y-4 p-4 sm:p-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void login()
-          }}
-        >
-          <div>
-            <label htmlFor="admin-email" className="label mb-1.5 block">Admin email</label>
-            <input
-              id="admin-email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="field"
-              placeholder="admin@example.com"
-            />
-          </div>
-          <div>
-            <label htmlFor="admin-password" className="label mb-1.5 block">Password</label>
-            <input
-              id="admin-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="field"
-              placeholder="••••••••"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={authLoading || !email || !password}
-            className="btn btn-primary w-full"
-          >
-            {authLoading ? 'Checking…' : 'Log in'}
-          </button>
-          {msg && status}
-        </form>
-      ) : (
-        <div className="card mt-6 space-y-4 p-4 sm:p-5">
-          {([
-            ['first', '1st installment', first, setFirst],
-            ['second', '2nd installment', second, setSecond],
-            ['third', '3rd installment', third, setThird],
-          ] as const).map(([key, label, value, setValue]) => (
-            <div key={key}>
-              <label htmlFor={`installment-${key}`} className="label mb-1.5 block">{label}</label>
+        {!isAuthed ? (
+          <div className="space-y-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 shadow-sm">
+            <div className="rounded-xl bg-gray-50 dark:bg-gray-800/70 p-4 border border-gray-200/70 dark:border-gray-700/70">
+              <label className="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-200">Admin Email</label>
               <input
-                id={`installment-${key}`}
-                type="date"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                className="field"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-500"
+                placeholder="admin@example.com"
               />
             </div>
-          ))}
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setIsAuthed(false)}
-              className="btn btn-secondary"
-            >
-              Log out
-            </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving || loading}
-              className="btn btn-primary flex-1"
-            >
-              {saving ? 'Saving…' : loading ? 'Loading…' : 'Save dates'}
-            </button>
+
+            <div className="rounded-xl bg-gray-50 dark:bg-gray-800/70 p-4 border border-gray-200/70 dark:border-gray-700/70">
+              <label className="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-200">Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-500"
+                placeholder="••••••••"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-2">
+              <button
+                onClick={login}
+                disabled={authLoading || !email || !password}
+                className="inline-flex items-center justify-center rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {authLoading ? 'Checking…' : 'Login'}
+              </button>
+              <div className="text-sm text-gray-600 dark:text-gray-300 min-h-5">{msg}</div>
+            </div>
           </div>
-          {msg && status}
-        </div>
-      )}
-    </main>
+        ) : (
+          <div className="space-y-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 shadow-sm">
+            {([
+              ['first', '1st Installment'],
+              ['second', '2nd Installment'],
+              ['third', '3rd Installment'],
+            ] as const).map(([key, label]) => (
+              <div key={key} className="rounded-xl bg-gray-50 dark:bg-gray-800/70 p-4 border border-gray-200/70 dark:border-gray-700/70">
+                <label className="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-200">{label}</label>
+                <input
+                  type="date"
+                  value={key === 'first' ? first : key === 'second' ? second : third}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    if (key === 'first') setFirst(value)
+                    if (key === 'second') setSecond(value)
+                    if (key === 'third') setThird(value)
+                  }}
+                  className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+            ))}
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-2">
+              <button
+                onClick={save}
+                disabled={saving || loading}
+                className="inline-flex items-center justify-center rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving ? 'Saving…' : loading ? 'Loading…' : 'Save Dates'}
+              </button>
+              <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300 min-h-5">
+                <span>{msg}</span>
+                <button
+                  type="button"
+                  onClick={() => setIsAuthed(false)}
+                  className="text-xs font-medium text-gray-500 underline underline-offset-2 hover:text-gray-700 dark:hover:text-gray-200"
+                >
+                  Logout
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

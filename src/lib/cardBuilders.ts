@@ -8,6 +8,7 @@ import { formatDateInDhaka, weekdayInDhaka } from './dhakaTime'
 export const ACCENT = {
   orange: '#f97316',
   green: '#16a34a',
+  purple: '#9333ea',
   red: '#ef4444',
 } as const
 
@@ -128,9 +129,9 @@ export const buildTuitionCard = (input: TuitionCardInput): ExportCard => {
   return {
     title: 'Tuition Fee Breakdown',
     subtitle: 'Installment plan',
-    accent: ACCENT.orange,
+    accent: ACCENT.green,
     dark: input.dark,
-    highlight: { label: 'Total Payable', value: taka(input.totalPayable), color: ACCENT.orange },
+    highlight: { label: 'Total Payable', value: taka(input.totalPayable), color: ACCENT.green },
     metrics,
     footnotes: [
       'Waiver and scholarship apply sequentially to regular tuition only (excluding trimester fee and FYDP).',
@@ -153,12 +154,12 @@ export interface TargetCardInput {
 export const buildTargetCard = (input: TargetCardInput): ExportCard => {
   const impossible = input.requiredGpa !== null && input.requiredGpa > 4
   const alreadyThere = input.requiredGpa !== null && input.requiredGpa <= 0
-  const color = impossible ? ACCENT.red : alreadyThere ? ACCENT.green : ACCENT.orange
+  const color = impossible ? ACCENT.red : alreadyThere ? ACCENT.green : ACCENT.purple
 
   return {
     title: 'Target CGPA Planner',
     subtitle: 'Required GPA this trimester',
-    accent: ACCENT.orange,
+    accent: ACCENT.purple,
     dark: input.dark,
     highlight: {
       label: 'Required GPA',

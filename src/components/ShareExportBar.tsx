@@ -16,9 +16,19 @@ interface ShareExportBarProps {
   slug: string
   /** Prefill text for the native share sheet. */
   caption?: string
-  /** Opens the menu upwards, e.g. when the button sits at the bottom of a dialog. */
-  openUp?: boolean
+  /** Colour of the accent button, matching the owning tab. */
+  accent?: 'orange' | 'green' | 'purple'
+  /** Neutral outline style, for when a primary button sits beside it. */
+  secondary?: boolean
+  /** Which edge of the button the menu lines up with. */
+  menuAlign?: 'left' | 'right'
   disabled?: boolean
+}
+
+const ACCENTS: Record<string, string> = {
+  orange: 'bg-orange-500 hover:bg-orange-600 text-white',
+  green: 'bg-green-600 hover:bg-green-700 text-white',
+  purple: 'bg-purple-600 hover:bg-purple-700 text-white',
 }
 
 /** Clipboard with a fallback for non-secure contexts (plain http previews). */
@@ -62,9 +72,9 @@ function MenuItem({ icon, onClick, disabled, children }: MenuItemProps) {
       role="menuitem"
       onClick={onClick}
       disabled={disabled}
-      className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm font-medium text-gray-700 dark:text-gray-200 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
     >
-      <span className="text-muted">{icon}</span>
+      <span className="text-gray-500 dark:text-gray-400">{icon}</span>
       {children}
     </button>
   )
@@ -75,7 +85,9 @@ export default function ShareExportBar({
   buildState,
   slug,
   caption = 'My UIU calculation',
-  openUp = false,
+  accent = 'orange',
+  secondary = false,
+  menuAlign = 'left',
   disabled = false,
 }: ShareExportBarProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -164,13 +176,17 @@ export default function ShareExportBar({
     notify('Print dialog opened — pick “Save as PDF”')
   }
 
+  const solid = secondary
+    ? 'bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'
+    : ACCENTS[accent] ?? ACCENTS.orange
+
   const run = (action: () => void | Promise<void>) => () => {
     setOpen(false)
     void action()
   }
 
   return (
-    <div className="relative min-w-0 flex-1" ref={rootRef}>
+    <div className="relative" ref={rootRef}>
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -178,9 +194,9 @@ export default function ShareExportBar({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Share or export your result"
-        className="btn btn-secondary w-full"
+        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${solid}`}
       >
-        <Share2 size={16} />
+        <Share2 size={18} />
         Share
         <ChevronDown size={16} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -189,28 +205,28 @@ export default function ShareExportBar({
         <div
           role="menu"
           aria-label="Share and export options"
-          className={`absolute right-0 z-50 w-full min-w-[13rem] overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-overlay ${
-            openUp ? 'bottom-full mb-2' : 'top-full mt-2'
+          className={`absolute z-50 mt-2 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900 ${
+            menuAlign === 'right' ? 'right-0' : 'left-0'
           }`}
         >
-          <MenuItem icon={<Share2 size={16} />} onClick={run(handleNativeShare)}>
+          <MenuItem icon={<Share2 size={18} />} onClick={run(handleNativeShare)}>
             Share link
           </MenuItem>
           <MenuItem
-            icon={copied ? <Check size={16} className="text-success" /> : <Link2 size={16} />}
+            icon={copied ? <Check size={18} className="text-green-500" /> : <Link2 size={18} />}
             onClick={run(handleCopyLink)}
           >
             {copied ? 'Link copied' : 'Copy link'}
           </MenuItem>
-          <div className="my-1 h-px bg-line" />
+          <div className="my-1 h-px bg-gray-200 dark:bg-gray-700" />
           <MenuItem
-            icon={busy ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}
+            icon={busy ? <Loader2 size={18} className="animate-spin" /> : <ImageIcon size={18} />}
             onClick={run(handleImage)}
             disabled={busy}
           >
             Save as image
           </MenuItem>
-          <MenuItem icon={<FileDown size={16} />} onClick={run(handlePdf)}>
+          <MenuItem icon={<FileDown size={18} />} onClick={run(handlePdf)}>
             Save as PDF
           </MenuItem>
         </div>
@@ -220,7 +236,7 @@ export default function ShareExportBar({
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 bottom-24 lg:bottom-6 z-[60] -translate-x-1/2 rounded-xl bg-ink text-canvas px-4 py-2.5 text-sm font-medium shadow-overlay whitespace-nowrap max-w-[92vw] overflow-hidden text-ellipsis"
+          className="fixed left-1/2 bottom-6 z-[60] -translate-x-1/2 rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-4 py-2.5 text-sm font-medium shadow-lg whitespace-nowrap max-w-[92vw] overflow-hidden text-ellipsis"
         >
           {toast}
         </div>
