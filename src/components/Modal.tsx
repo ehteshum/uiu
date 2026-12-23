@@ -65,12 +65,12 @@ export default function Modal({ open, onClose, title, size = 'md', footer, child
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative flex max-h-[85vh] w-full animate-dialog-in flex-col rounded-xl border border-line bg-surface shadow-overlay outline-none ${
+        className={`relative flex max-h-[85vh] w-full animate-dialog-in flex-col rounded-2xl border border-line bg-surface shadow-overlay outline-none ${
           size === 'sm' ? 'max-w-sm' : 'max-w-lg'
         }`}
       >
         <div className="flex items-center justify-between gap-3 border-b border-line py-2 pl-5 pr-2">
-          <h2 id={titleId} className="text-base font-semibold">
+          <h2 id={titleId} className="text-lg font-semibold tracking-tight">
             {title}
           </h2>
           <button type="button" onClick={onClose} className="btn-icon" aria-label="Close">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AlertCircle,
   ArrowDownRight,
@@ -6,7 +6,6 @@ import {
   Banknote,
   BookOpen,
   CheckCircle2,
-  Clock,
   Facebook,
   GraduationCap,
   Moon,
@@ -24,7 +23,9 @@ import GradingScaleModal from './components/GradingScaleModal';
 import ResetConfirmModal from './components/ResetConfirmModal';
 import Modal from './components/Modal';
 import {
+  GpaScale,
   NumberField,
+  ResultPanel,
   SectionHeader,
   SegmentedControl,
   SummaryRow,
@@ -121,15 +122,43 @@ const unpackRetakes = (packed?: string[]): Retake[] =>
     return { credit, newGrade, oldGrade };
   });
 
-const TABS: { id: TabId; label: string; shortLabel: string; Icon: typeof Target }[] = [
-  { id: 'cgpa', label: 'CGPA calculator', shortLabel: 'CGPA', Icon: GraduationCap },
-  { id: 'tuition', label: 'Tuition fee', shortLabel: 'Tuition', Icon: Banknote },
-  { id: 'target', label: 'Target CGPA', shortLabel: 'Target', Icon: Target },
+interface Tab {
+  id: TabId;
+  label: string;
+  title: string;
+  description: string;
+  Icon: typeof Target;
+}
+
+const TABS: Tab[] = [
+  {
+    id: 'cgpa',
+    label: 'CGPA',
+    title: 'CGPA calculator',
+    description: 'See where this trimester takes your CGPA.',
+    Icon: GraduationCap,
+  },
+  {
+    id: 'tuition',
+    label: 'Tuition',
+    title: 'Tuition fee',
+    description: 'Work out what you owe after discounts, and when to pay it.',
+    Icon: Banknote,
+  },
+  {
+    id: 'target',
+    label: 'Target',
+    title: 'Target CGPA',
+    description: 'Find the GPA you need to reach your goal.',
+    Icon: Target,
+  },
 ];
 
-const courseGrid = 'grid grid-cols-[1fr_1fr_2.75rem] items-center gap-2 sm:grid-cols-[1fr_1fr_2.5rem]';
+const courseGrid = 'grid grid-cols-[1fr_1fr_2.75rem] items-center gap-2 sm:gap-3';
 const retakeGrid =
-  'grid-cols-[1fr_1fr_2.75rem] items-center gap-2 sm:grid-cols-[1fr_1fr_1fr_2.5rem]';
+  'grid-cols-[1fr_1fr_2.75rem] items-center gap-2 sm:grid-cols-[1fr_1fr_1fr_2.75rem] sm:gap-3';
+
+const INSTALLMENT_SHADES = ['bg-accent', 'bg-accent/60', 'bg-accent/30'];
 
 const optionalNumber = (raw: string): number | undefined => (raw ? Number(raw) : undefined);
 
@@ -188,19 +217,16 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
       aria-label={label}
       title={label}
     >
-      <Trash2 size={16} />
+      <Trash2 size={18} />
     </button>
   );
 }
 
 function CgpaDelta({ value }: { value: number }) {
+  const Icon = value > 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span
-      className={`inline-flex items-center gap-0.5 text-sm font-medium tabular-nums ${
-        value > 0 ? 'text-success' : 'text-danger'
-      }`}
-    >
-      {value > 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+    <span className="inline-flex items-center gap-1 rounded-full bg-black/25 py-1 pl-2 pr-2.5 text-sm font-semibold tabular-nums text-white">
+      <Icon size={14} />
       {value > 0 ? '+' : ''}
       {value.toFixed(2)}
     </span>
@@ -816,6 +842,18 @@ function App() {
     });
   };
 
+  // On small screens the result can be far from the inputs, so a summary bar
+  // stands in for it whenever the result panel is off screen.
+  const resultRef = useRef<HTMLDivElement | null>(null);
+  const [resultVisible, setResultVisible] = useState(true);
+  useEffect(() => {
+    const panel = resultRef.current;
+    if (!panel) return;
+    const observer = new IntersectionObserver(([entry]) => setResultVisible(entry.isIntersecting));
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [activeTab]);
+
   const isAdminRoute = typeof window !== 'undefined' && window.location.pathname === '/admin';
   if (isAdminRoute) {
     return <AdminInstallments />;
@@ -831,7 +869,7 @@ function App() {
       ? 'text-danger'
       : countdown && countdown.days <= 7
         ? 'text-warning'
-        : 'text-muted';
+        : 'text-ink';
 
   const installmentRows = tuitionBreakdown
     ? tuitionBreakdown.isPaidFirst
@@ -850,6 +888,26 @@ function App() {
   const hasTuitionSummary =
     effectiveTuitionTotal > 0 || retakePayableTuition > 0 || fydpTuition > 0;
 
+  const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+
+  const stickyResult =
+    activeTab === 'cgpa'
+      ? projectedCGPA > 0 && { label: 'Projected CGPA', value: projectedCGPA.toFixed(2) }
+      : activeTab === 'tuition'
+        ? hasTuitionSummary && {
+            label: 'Total payable',
+            value: `৳${formatAmount(totalTuitionPayable)}`,
+          }
+        : targetAnalysis && {
+            label: 'Required GPA',
+            value: targetAnalysis.requiredGPA.toFixed(2),
+          };
+
+  const scrollToResult = () => {
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    resultRef.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  };
+
   const onTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
@@ -862,54 +920,25 @@ function App() {
   return (
     <div className="flex min-h-screen flex-col">
       {/* Header & navigation */}
-      <header className="border-b border-line bg-surface safe-pt">
-        <div className="safe-px mx-auto w-full max-w-5xl">
-          <div className="flex items-center justify-between gap-3 py-3 sm:py-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <img src="/favicon.svg" alt="" width={36} height={36} className="h-9 w-9 flex-shrink-0" />
-              <h1 className="text-base font-semibold leading-tight tracking-tight sm:text-lg">
-                UIU CGPA &amp; Tuition Calculator
-              </h1>
-            </div>
-            <div className="-mr-2 flex flex-shrink-0 items-center sm:gap-1">
-              <button
-                type="button"
-                onClick={() => setShowGradingScale(true)}
-                className="btn-icon sm:w-auto sm:gap-2 sm:px-3 sm:text-sm sm:font-medium"
-                aria-label="Grading scale"
-                title="Grading scale"
-              >
-                <BookOpen size={18} />
-                <span className="hidden sm:inline">Grading scale</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowResetConfirm(true)}
-                className="btn-icon"
-                aria-label="Reset all data"
-                title="Reset all data"
-              >
-                <RotateCcw size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="btn-icon"
-                aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-                title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-              >
-                {dark ? <Sun size={18} /> : <Moon size={18} />}
-              </button>
-            </div>
+      <header className="z-40 border-b border-line bg-surface safe-pt lg:sticky lg:top-0">
+        <div className="safe-px mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-1 gap-y-3 py-3 sm:gap-x-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <img src="/favicon.svg" alt="" width={40} height={40} className="h-9 w-9 flex-shrink-0 sm:h-10 sm:w-10" />
+            <h1 className="font-bold leading-tight tracking-tight sm:text-lg">
+              UIU Calculator
+              <span className="block text-[0.8125rem] font-medium leading-tight tracking-normal text-muted">
+                CGPA &amp; tuition
+              </span>
+            </h1>
           </div>
 
           <div
             role="tablist"
             aria-label="Calculator modes"
             onKeyDown={onTabKeyDown}
-            className="-mb-px grid grid-cols-3 sm:flex sm:gap-6"
+            className="order-last grid w-full grid-cols-3 gap-1 rounded-2xl bg-subtle p-1 lg:order-none lg:w-auto"
           >
-            {TABS.map(({ id, label, shortLabel, Icon }) => {
+            {TABS.map(({ id, label, Icon }) => {
               const selected = activeTab === id;
               return (
                 <button
@@ -921,38 +950,77 @@ function App() {
                   aria-controls="calculator-panel"
                   tabIndex={selected ? 0 : -1}
                   onClick={() => setActiveTab(id)}
-                  className={`flex h-11 items-center justify-center gap-2 border-b-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2 sm:px-1 ${
-                    selected
-                      ? 'border-accent-ink text-ink'
-                      : 'border-transparent text-muted hover:text-ink'
+                  className={`flex h-11 items-center justify-center gap-2 rounded-xl text-[0.9375rem] font-semibold transition-colors lg:h-10 lg:px-6 ${
+                    selected ? 'bg-ink text-canvas' : 'text-muted hover:text-ink'
                   }`}
                 >
-                  <Icon size={16} className={selected ? 'text-accent-ink' : ''} />
-                  <span className="hidden sm:inline">{label}</span>
-                  <span className="sm:hidden">{shortLabel}</span>
+                  <Icon size={18} />
+                  {label}
                 </button>
               );
             })}
           </div>
+
+          <div className="-mr-2 flex flex-shrink-0 items-center justify-end">
+            <button
+              type="button"
+              onClick={() => setShowGradingScale(true)}
+              className="btn-icon sm:w-auto sm:gap-2 sm:px-3 sm:text-[0.9375rem] sm:font-semibold"
+              aria-label="Grading scale"
+              title="Grading scale"
+            >
+              <BookOpen size={20} />
+              <span className="hidden sm:inline">Grading scale</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowResetConfirm(true)}
+              className="btn-icon"
+              aria-label="Reset all data"
+              title="Reset all data"
+            >
+              <RotateCcw size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn-icon"
+              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {dark ? <Sun size={20} /> : <Moon size={20} />}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="safe-px mx-auto w-full max-w-5xl flex-1 py-4 sm:py-6">
-        {/* Next installment deadline */}
-        {countdown && (
-          <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-            <Clock size={16} className={`flex-shrink-0 ${deadlineTone}`} />
-            <span className={`font-medium ${countdown.days <= 7 ? deadlineTone : ''}`}>
-              {countdown.label} due{' '}
-              {countdown.days === 0
-                ? 'today'
-                : countdown.days === 1
-                  ? 'tomorrow'
-                  : `in ${countdown.days} days`}
-            </span>
-            <span className="text-muted">{formatLongDateInDhaka(countdown.date)}</span>
+      <main className="safe-px mx-auto w-full max-w-6xl flex-1 py-6 sm:py-10">
+        <div className="mb-6 flex flex-col gap-5 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">{currentTab.title}</h2>
+            <p className="mt-1.5 text-base text-muted sm:text-lg">{currentTab.description}</p>
           </div>
-        )}
+
+          {/* Next installment deadline */}
+          {countdown && (
+            <div className="card flex flex-shrink-0 items-center gap-4 px-5 py-3">
+              <p className={`text-center font-bold leading-none tabular-nums ${deadlineTone}`}>
+                {countdown.days <= 1 ? (
+                  <span className="text-lg">{countdown.days === 0 ? 'Today' : 'Tomorrow'}</span>
+                ) : (
+                  <>
+                    <span className="block text-3xl">{countdown.days}</span>
+                    <span className="whitespace-nowrap text-xs font-semibold">days left</span>
+                  </>
+                )}
+              </p>
+              <div className="border-l border-line pl-4">
+                <p className="text-[0.9375rem] font-semibold">{countdown.label} due</p>
+                <p className="hint">{formatLongDateInDhaka(countdown.date)}</p>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Shared-link notice */}
         {sharedLoaded && (
@@ -980,17 +1048,17 @@ function App() {
           id="calculator-panel"
           role="tabpanel"
           aria-labelledby={`tab-${activeTab}`}
-          className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-6"
+          className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:gap-6"
         >
           {/* ===================== CGPA ===================== */}
           {activeTab === 'cgpa' && (
             <>
-              <section className="card p-4 sm:p-5">
+              <section className="card p-5 sm:p-6">
                 <SectionHeader
                   title="Academic standing"
                   description="Your totals before this trimester."
                 />
-                <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4">
+                <div className="mt-4 grid grid-cols-2 items-end gap-3 sm:gap-4">
                   <NumberField
                     label="Completed credits"
                     min="0"
@@ -1011,15 +1079,27 @@ function App() {
               </section>
 
               <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-                <div className="card p-4 sm:p-5 lg:sticky lg:top-6">
-                  <h2 className="text-sm font-medium text-muted">Projected CGPA</h2>
-                  <div className="mt-1 flex items-baseline gap-2">
-                    <span className="text-4xl font-semibold tabular-nums tracking-tight text-accent-ink">
-                      {projectedCGPA.toFixed(2)}
-                    </span>
-                    {projectedDelta}
-                  </div>
-                  <dl className="mt-4 space-y-2.5 border-t border-line pt-4">
+                <ResultPanel
+                  ref={resultRef}
+                  label="Projected CGPA"
+                  value={projectedCGPA.toFixed(2)}
+                  aside={projectedDelta}
+                  note={
+                    projectedCGPA > 0 ? (
+                      <GpaScale
+                        value={projectedCGPA}
+                        marker={
+                          currentCGPA !== undefined
+                            ? { value: currentCGPA, label: 'Current' }
+                            : undefined
+                        }
+                      />
+                    ) : (
+                      'Add your standing and grades to see your projection.'
+                    )
+                  }
+                >
+                  <dl className="space-y-3">
                     <SummaryRow label="Trimester GPA">{trimesterGPA.toFixed(2)}</SummaryRow>
                     <SummaryRow label="New credits">{currentTrimesterCredits}</SummaryRow>
                     {retakeCredits > 0 && (
@@ -1042,10 +1122,10 @@ function App() {
                       caption={`My UIU CGPA is ${projectedCGPA.toFixed(2)}`}
                     />
                   </div>
-                </div>
+                </ResultPanel>
               </aside>
 
-              <section className="card self-start p-4 sm:p-5">
+              <section className="card self-start p-5 sm:p-6">
                 <SectionHeader
                   title="This trimester"
                   description="Results update as you add courses."
@@ -1063,7 +1143,7 @@ function App() {
                 </SectionHeader>
 
                 {courses.length === 0 && retakes.length === 0 && (
-                  <div className="mt-5 rounded-lg border border-dashed border-line-strong px-4 py-8 text-center">
+                  <div className="mt-5 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center">
                     <p className="text-sm font-medium">No courses added yet</p>
                     <p className="mt-1 text-sm text-muted">Start with a typical trimester load.</p>
                     <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -1087,8 +1167,8 @@ function App() {
 
                 {courses.length > 0 && (
                   <div className="mt-5">
-                    <h3 className="label">Courses</h3>
-                    <div aria-hidden="true" className={`${courseGrid} mt-3 text-xs text-muted`}>
+                    <h4 className="label font-semibold">Courses</h4>
+                    <div aria-hidden="true" className={`${courseGrid} mt-3 text-[0.8125rem] text-muted`}>
                       <span>Credits</span>
                       <span>Grade</span>
                     </div>
@@ -1117,10 +1197,10 @@ function App() {
 
                 {retakes.length > 0 && (
                   <div className={courses.length > 0 ? 'mt-5 border-t border-line pt-5' : 'mt-5'}>
-                    <h3 className="label">Retakes</h3>
+                    <h4 className="label font-semibold">Retakes</h4>
                     <div
                       aria-hidden="true"
-                      className={`${retakeGrid} mt-3 hidden text-xs text-muted sm:grid`}
+                      className={`${retakeGrid} mt-3 hidden text-[0.8125rem] text-muted sm:grid`}
                     >
                       <span>Credits</span>
                       <span>New grade</span>
@@ -1187,10 +1267,10 @@ function App() {
           {/* ===================== TARGET CGPA ===================== */}
           {activeTab === 'target' && (
             <>
-              <section className="card p-4 sm:p-5">
+              <section className="card p-5 sm:p-6">
                 <SectionHeader
-                  title="Target CGPA planner"
-                  description="Find the GPA, grade mix, or multi-trimester roadmap to hit your goal."
+                  title="Your goal"
+                  description="Shares your standing with the CGPA tab."
                 />
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <NumberField
@@ -1240,44 +1320,48 @@ function App() {
               </section>
 
               <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-                <div className="card p-4 sm:p-5 lg:sticky lg:top-6">
-                  <h2 className="text-sm font-medium text-muted">Required trimester GPA</h2>
-                  {targetAnalysis ? (
-                    <>
-                      <p
-                        className={`mt-1 text-4xl font-semibold tabular-nums tracking-tight ${
-                          targetAnalysis.status === 'impossible'
-                            ? 'text-danger'
+                <ResultPanel
+                  ref={resultRef}
+                  label="Required trimester GPA"
+                  value={targetAnalysis ? targetAnalysis.requiredGPA.toFixed(2) : '–'}
+                  tone={
+                    targetAnalysis?.status === 'impossible'
+                      ? 'danger'
+                      : targetAnalysis?.status === 'achieved'
+                        ? 'success'
+                        : 'accent'
+                  }
+                  note={
+                    targetAnalysis ? (
+                      <>
+                        <p className="mb-4 flex items-center gap-2">
+                          {targetAnalysis.status === 'impossible' ? (
+                            <AlertCircle size={18} className="flex-shrink-0" />
+                          ) : (
+                            <CheckCircle2 size={18} className="flex-shrink-0" />
+                          )}
+                          {targetAnalysis.status === 'impossible'
+                            ? 'Exceeds 4.00 in one trimester'
                             : targetAnalysis.status === 'achieved'
-                              ? 'text-success'
-                              : 'text-accent-ink'
-                        }`}
-                      >
-                        {targetAnalysis.requiredGPA.toFixed(2)}
-                      </p>
-                      <p
-                        className={`mt-2 flex items-center gap-1.5 text-sm font-medium ${
-                          targetAnalysis.status === 'impossible' ? 'text-danger' : 'text-success'
-                        }`}
-                      >
-                        {targetAnalysis.status === 'impossible' ? (
-                          <AlertCircle size={16} className="flex-shrink-0" />
-                        ) : (
-                          <CheckCircle2 size={16} className="flex-shrink-0" />
-                        )}
-                        {targetAnalysis.status === 'impossible'
-                          ? 'Exceeds 4.00 in one trimester'
-                          : targetAnalysis.status === 'achieved'
-                            ? 'Target already reached'
-                            : 'Achievable this trimester'}
-                      </p>
-                      <dl className="mt-4 space-y-2.5 border-t border-line pt-4">
+                              ? 'Target already reached'
+                              : 'Achievable this trimester'}
+                        </p>
+                        <GpaScale value={targetAnalysis.requiredGPA} />
+                      </>
+                    ) : (
+                      'Fill in all four fields to see the GPA you need.'
+                    )
+                  }
+                >
+                  {targetAnalysis && (
+                    <>
+                      <dl className="space-y-3">
                         <SummaryRow label="Target CGPA">{targetCGPA?.toFixed(2)}</SummaryRow>
-                        <SummaryRow label="Best possible CGPA (with a 4.00)">
+                        <SummaryRow label="Best possible CGPA this trimester">
                           {targetAnalysis.maxAchievableCGPA.toFixed(2)}
                         </SummaryRow>
                       </dl>
-                      <div className="mt-5 flex">
+                      <div className="mt-6 flex">
                         <ShareExportBar
                           buildCard={targetExportCard}
                           buildState={buildState}
@@ -1286,21 +1370,17 @@ function App() {
                         />
                       </div>
                     </>
-                  ) : (
-                    <p className="mt-2 text-sm text-muted">
-                      Fill in all four fields to see the GPA you need.
-                    </p>
                   )}
-                </div>
+                </ResultPanel>
               </aside>
 
               {targetAnalysis?.status === 'achievable' && targetAnalysis.gradeMix && (
-                <section className="card self-start p-4 sm:p-5">
+                <section className="card self-start p-5 sm:p-6">
                   <SectionHeader
                     title="Sample grade combination"
                     description={`Yields a ${targetAnalysis.gradeMix.resultingGpa.toFixed(2)} GPA.`}
                   />
-                  <ul className="mt-4 divide-y divide-line border-y border-line text-sm tabular-nums">
+                  <ul className="mt-4 divide-y divide-line border-y border-line text-[0.9375rem] tabular-nums">
                     {targetAnalysis.gradeMix.items.map((item) => (
                       <li
                         key={`${item.grade}-${item.credit}`}
@@ -1323,12 +1403,12 @@ function App() {
               )}
 
               {targetAnalysis?.status === 'impossible' && targetAnalysis.roadmap.length > 0 && (
-                <section className="card self-start p-4 sm:p-5">
+                <section className="card self-start p-5 sm:p-6">
                   <SectionHeader
                     title={`Multi-trimester roadmap to ${targetCGPA?.toFixed(2)}`}
                     description={`At ${targetCredits} credits per trimester.`}
                   />
-                  <ul className="mt-4 divide-y divide-line border-y border-line text-sm tabular-nums">
+                  <ul className="mt-4 divide-y divide-line border-y border-line text-[0.9375rem] tabular-nums">
                     {targetAnalysis.roadmap.map((step) => (
                       <li key={step.gpa} className="flex items-center justify-between gap-4 py-2.5">
                         <span>
@@ -1353,10 +1433,10 @@ function App() {
           {activeTab === 'tuition' && (
             <>
               <div className="card divide-y divide-line self-start lg:row-span-2">
-                <section className="p-4 sm:p-5">
+                <section className="p-5 sm:p-6">
                   <SectionHeader
                     title="Trimester bill"
-                    description="Use your UCAM total, or estimate by credits before advising."
+                    description="No bill yet? Estimate by credits."
                   >
                     <SegmentedControl
                       label="Calculation method"
@@ -1455,7 +1535,7 @@ function App() {
                   )}
                 </section>
 
-                <section className="p-4 sm:p-5">
+                <section className="p-5 sm:p-6">
                   <SectionHeader title="Discounts" description="Applied to regular tuition only." />
                   <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
@@ -1479,7 +1559,7 @@ function App() {
                   </div>
                 </section>
 
-                <section className="p-4 sm:p-5">
+                <section className="p-5 sm:p-6">
                   <SectionHeader title="Additional courses" />
                   <div className="mt-4 space-y-5">
                     <ToggleSection
@@ -1560,7 +1640,7 @@ function App() {
                   </div>
                 </section>
 
-                <section className="p-4 sm:p-5">
+                <section className="p-5 sm:p-6">
                   <NumberField
                     label="Already paid"
                     optional
@@ -1576,15 +1656,21 @@ function App() {
               </div>
 
               <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-                <div className="card p-4 sm:p-5 lg:sticky lg:top-6">
-                  <h2 className="text-sm font-medium text-muted">Total payable</h2>
-                  {hasTuitionSummary ? (
+                <ResultPanel
+                  ref={resultRef}
+                  label="Total payable"
+                  value={hasTuitionSummary ? `৳${formatAmount(totalTuitionPayable)}` : '৳0'}
+                  note={
+                    hasTuitionSummary
+                      ? totalSavings > 0 && `You save ৳${formatAmount(totalSavings)} with discounts`
+                      : tuitionMode === 'credits'
+                        ? 'Enter your credits to see your installment plan.'
+                        : 'Enter your UCAM total to see your installment plan.'
+                  }
+                >
+                  {hasTuitionSummary && (
                     <>
-                      <p className="mt-1 break-words text-3xl font-semibold tabular-nums tracking-tight text-accent-ink">
-                        ৳{formatAmount(totalTuitionPayable)}
-                      </p>
-
-                      <dl className="mt-4 space-y-2.5 border-t border-line pt-4">
+                      <dl className="space-y-3">
                         {effectiveTuitionTotal > 0 && (
                           <SummaryRow
                             label={tuitionMode === 'credits' ? 'Estimated regular gross' : 'UCAM total'}
@@ -1612,27 +1698,35 @@ function App() {
                             ৳{formatAmount(retakePayableTuition)}
                           </SummaryRow>
                         )}
-                        {totalSavings > 0 && (
-                          <SummaryRow label="Total savings" tone="success">
-                            ৳{formatAmount(totalSavings)}
-                          </SummaryRow>
-                        )}
                       </dl>
 
                       {tuitionBreakdown && (
                         <>
-                          <div className="mt-4 border-t border-line pt-4">
-                            <h3 className="label">Installments</h3>
-                            <ul className="mt-3 space-y-3">
-                              {installmentRows.map((row) => (
+                          <div className="mt-5 border-t border-line pt-5">
+                            <h4 className="text-lg font-semibold tracking-tight">Installments</h4>
+                            <div aria-hidden="true" className="mt-3 flex h-2.5 gap-1">
+                              {installmentRows.map((row, idx) => (
+                                <span
+                                  key={row.label}
+                                  className={`rounded-full ${INSTALLMENT_SHADES[idx]}`}
+                                  style={{ flexGrow: row.amount, flexBasis: 0 }}
+                                />
+                              ))}
+                            </div>
+                            <ul className="mt-4 space-y-4">
+                              {installmentRows.map((row, idx) => (
                                 <li
                                   key={row.label}
-                                  className="flex items-start justify-between gap-4 text-sm"
+                                  className="flex items-start gap-3 text-[0.9375rem]"
                                 >
-                                  <div className="min-w-0">
-                                    <p>
+                                  <span
+                                    aria-hidden="true"
+                                    className={`mt-1.5 h-2.5 w-2.5 flex-shrink-0 rounded-full ${INSTALLMENT_SHADES[idx]}`}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="flex flex-wrap gap-x-2 font-medium">
                                       {row.label}
-                                      {row.share && <span className="text-muted"> · {row.share}</span>}
+                                      {row.share && <span className="font-normal text-muted">{row.share}</span>}
                                     </p>
                                     {row.date && (
                                       <p className="hint">
@@ -1641,7 +1735,7 @@ function App() {
                                       </p>
                                     )}
                                     {row.paid && (
-                                      <p className="flex items-center gap-1 text-xs leading-5 text-success">
+                                      <p className="flex items-center gap-1 text-[0.8125rem] font-medium leading-5 text-success">
                                         <CheckCircle2 size={12} />
                                         Paid
                                       </p>
@@ -1675,21 +1769,15 @@ function App() {
                         </>
                       )}
                     </>
-                  ) : (
-                    <p className="mt-2 text-sm text-muted">
-                      {tuitionMode === 'credits'
-                        ? 'Enter your credits to see your total and installment plan.'
-                        : 'Enter your UCAM total to see what you owe and your installment plan.'}
-                    </p>
                   )}
-                </div>
+                </ResultPanel>
               </aside>
             </>
           )}
         </div>
       </main>
 
-      <footer className="safe-px safe-pb mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-2 text-sm text-muted">
+      <footer className="safe-px safe-pb mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-2 text-sm text-muted">
         <p>
           Developed by <span className="font-medium text-ink">Ishmam</span>
         </p>
@@ -1703,6 +1791,28 @@ function App() {
           Contact
         </a>
       </footer>
+
+      {/* Reserves room for the bar below so it never covers the footer. */}
+      {stickyResult && (
+        <>
+          <div aria-hidden="true" className="h-20 lg:hidden" />
+          {!resultVisible && (
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface lg:hidden">
+              <div className="safe-px mx-auto flex max-w-6xl items-center justify-between gap-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+                <p className="min-w-0">
+                  <span className="hint block">{stickyResult.label}</span>
+                  <span className="block text-xl font-bold leading-6 tabular-nums tracking-tight">
+                    {stickyResult.value}
+                  </span>
+                </p>
+                <button type="button" onClick={scrollToResult} className="btn btn-primary">
+                  See details
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       {/* ===================== DIALOGS ===================== */}
       <Modal
@@ -1731,22 +1841,27 @@ function App() {
         <dl className="grid grid-cols-2 gap-x-4 gap-y-6">
           <div>
             <dt className="text-sm text-muted">Overall CGPA</dt>
-            <dd className="mt-1 flex flex-wrap items-baseline gap-x-2 text-3xl font-semibold tabular-nums text-accent-ink">
+            <dd className="mt-1 flex flex-wrap items-baseline gap-x-2 text-4xl font-bold tracking-tight tabular-nums text-accent-ink">
               {projectedCGPA.toFixed(2)}
-              {projectedDelta}
+              {cgpaDelta !== null && Math.abs(cgpaDelta) >= 0.005 && (
+                <span className={`text-base font-semibold ${cgpaDelta > 0 ? 'text-success' : 'text-danger'}`}>
+                  {cgpaDelta > 0 ? '+' : ''}
+                  {cgpaDelta.toFixed(2)}
+                </span>
+              )}
             </dd>
           </div>
           <div>
             <dt className="text-sm text-muted">Trimester GPA</dt>
-            <dd className="mt-1 text-3xl font-semibold tabular-nums">{trimesterGPA.toFixed(2)}</dd>
+            <dd className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{trimesterGPA.toFixed(2)}</dd>
           </div>
           <div>
             <dt className="text-sm text-muted">Trimester credits</dt>
-            <dd className="mt-1 text-3xl font-semibold tabular-nums">{currentTrimesterCredits}</dd>
+            <dd className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{currentTrimesterCredits}</dd>
           </div>
           <div>
             <dt className="text-sm text-muted">Total credits completed</dt>
-            <dd className="mt-1 text-3xl font-semibold tabular-nums">{totalCreditsCompleted}</dd>
+            <dd className="mt-1 text-4xl font-bold tracking-tight tabular-nums">{totalCreditsCompleted}</dd>
           </div>
         </dl>
       </Modal>
