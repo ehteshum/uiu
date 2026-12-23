@@ -2,38 +2,141 @@
 @tailwind components;
 @tailwind utilities;
 
-.dark {
-  color-scheme: dark;
-}
-
-.light {
-  color-scheme: light;
-}
-
-/* Subtle pulse animation for deadline banner */
-@keyframes pulse-subtle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.85; }
-}
-.animate-pulse-subtle {
-  animation: pulse-subtle 3s ease-in-out infinite;
-}
-
-/* Avoid iOS input zoom by ensuring form controls are at least 16px */
-input, select, textarea {
-  font-size: 16px;
-}
-
-/* Safe area utilities for devices with notches (iPhone, Android punch-hole) */
-@supports (padding: max(0px)) {
-  .safe-px {
-    padding-left: max(0.75rem, env(safe-area-inset-left));
-    padding-right: max(0.75rem, env(safe-area-inset-right));
+/*
+ * Design system
+ * - Colour: one brand accent (orange). Green/amber/red only ever carry meaning.
+ * - Radius: cards & dialogs 12px (rounded-xl), controls 8px (rounded-lg).
+ * - Depth: borders separate content; shadow is reserved for overlays.
+ */
+@layer base {
+  :root {
+    color-scheme: light;
+    --canvas: 247 247 248;
+    --surface: 255 255 255;
+    --subtle: 241 242 244;
+    --line: 228 230 234;
+    --line-strong: 201 205 212;
+    --ink: 17 24 39;
+    --muted: 86 95 109;
+    --accent: 208 68 8;
+    --accent-hover: 180 56 4;
+    --accent-ink: 194 65 12;
+    --success: 21 115 55;
+    --warning: 166 73 8;
+    --danger: 185 28 28;
+    --danger-solid: 200 30 30;
   }
-  .safe-pt {
-    padding-top: max(0.75rem, env(safe-area-inset-top));
+
+  .dark {
+    color-scheme: dark;
+    --canvas: 11 12 14;
+    --surface: 20 22 25;
+    --subtle: 29 32 36;
+    --line: 40 44 50;
+    --line-strong: 62 67 76;
+    --ink: 243 244 246;
+    --muted: 160 167 178;
+    --accent-ink: 251 146 60;
+    --success: 74 222 128;
+    --warning: 251 191 36;
+    --danger: 248 113 113;
   }
-  .safe-pb {
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+
+  /* Keeps the layout from shifting between short and long tabs. */
+  html {
+    overflow-y: scroll;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-accent-ink;
+  }
+
+  /* Values are typed here; native spinners only add noise. */
+  input[type='number'] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-surface;
+  }
+
+  .label {
+    @apply text-sm font-medium text-ink;
+  }
+
+  .hint {
+    @apply text-xs leading-5 text-muted;
+  }
+
+  /* 16px text on phones prevents iOS from zooming in on focus. */
+  .field {
+    @apply block h-11 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 text-base tabular-nums text-ink transition-colors placeholder:text-muted/70 hover:border-muted focus:border-accent-ink focus:outline-none focus:ring-1 focus:ring-accent-ink sm:h-10 sm:text-sm;
+  }
+
+  select.field {
+    @apply cursor-pointer appearance-none truncate bg-no-repeat pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238b93a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.625rem center;
+  }
+  select.field option {
+    @apply bg-surface text-ink;
+  }
+
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-transparent px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-10;
+  }
+  .btn-primary {
+    @apply bg-accent text-white hover:bg-accent-hover;
+  }
+  .btn-secondary {
+    @apply border-line-strong bg-surface text-ink hover:bg-subtle;
+  }
+  .btn-danger {
+    @apply bg-danger-solid text-white hover:bg-danger-solid/90;
+  }
+  .btn-icon {
+    @apply inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink sm:h-10 sm:w-10;
+  }
+  .btn-link {
+    @apply rounded text-xs font-medium text-accent-ink underline-offset-2 hover:underline;
+  }
+}
+
+/* Keeps content clear of notches and rounded corners. */
+.safe-px {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+.safe-pt {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-pb {
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+
+/* No fill-mode: a lingering transform would trap fixed-position toasts. */
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+.animate-dialog-in {
+  animation: dialog-in 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
